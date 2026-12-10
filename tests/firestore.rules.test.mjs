@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 
 const enabled = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
 const batchId = "BSCCS_2023-2026";
@@ -95,6 +95,18 @@ test("Firestore authorization and lifecycle", { skip: !enabled }, async (t) => {
         await (category === "academic" ? assertSucceeds(getDoc(ref)) : assertFails(getDoc(ref)));
         await assertSucceeds(getDoc(doc(studentDb, `documents/student_${category}_test`)));
       }
+    });
+    await t.test("academic document readers cannot delete another user's file chunks", async () => {
+      const documentId = "student_academic_chunk_test";
+      const chunkPath = `documents/${documentId}/fileChunks/chunk1`;
+      await seed([
+        [`documents/${documentId}`, { ownerId: "student", category: "academic", department: "BSC CS", departmentKey: "BSCCS", year: "2023-2026", batchId }],
+        [chunkPath, { ownerId: "student", documentId }]
+      ]);
+      const teacherChunk = doc(staffDb, chunkPath);
+      await assertSucceeds(getDoc(teacherChunk));
+      await assertFails(deleteDoc(teacherChunk));
+      await assertSucceeds(deleteDoc(doc(studentDb, chunkPath)));
     });
     await t.test("recovery questions and verifiers are no longer public", async () => {
       const db = env.unauthenticatedContext().firestore();

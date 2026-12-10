@@ -671,8 +671,7 @@ service cloud.firestore {
           && validFileChunk(documentId);
         allow update: if false;
         allow delete: if signedIn()
-          && (resource.data.ownerId == request.auth.uid
-            || canReadDocumentData(get(/databases/$(database)/documents/documents/$(documentId)).data));
+          && resource.data.ownerId == request.auth.uid;
       }
     }
 
