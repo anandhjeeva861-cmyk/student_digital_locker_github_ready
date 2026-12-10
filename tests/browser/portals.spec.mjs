@@ -4,6 +4,9 @@ import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 
 const projectId = "demo-digital-locker";
 const password = " TestPassword123! ";
+const graduationYear = new Date().getUTCFullYear() - (Date.now() < Date.UTC(new Date().getUTCFullYear(), 5, 1) ? 1 : 0);
+const admissionYear = graduationYear - 3;
+const batchLabel = `${admissionYear}-${graduationYear}`;
 let env;
 const errors = [];
 const pdf = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF");
@@ -19,6 +22,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => env?.cleanup());
 test.beforeEach(async ({ context, page }) => {
   errors.length = 0;
+  await page.addInitScript(() => localStorage.setItem("digital-locker-analytics-consent", "declined"));
   page.on("pageerror", (error) => errors.push(error.message));
   await context.route("**/js/firebase-config.js*", (route) => route.fulfill({
     contentType: "text/javascript",
@@ -49,7 +53,7 @@ async function service(page, method, ...args) {
 test("student registration, teacher approval, graduation and alumni account lifecycle", async ({ page }) => {
   test.setTimeout(240000);
   await page.goto("/student-register.html");
-  for (const [name, value] of Object.entries({ name: "TEST STUDENT", regNo: "23BSC003", email: "student@college.test", year: "2023-2026", mobile: "9876500001", password })) await page.locator(`[name="${name}"]`).fill(value);
+  for (const [name, value] of Object.entries({ name: "TEST STUDENT", regNo: "23BSC003", email: "student@college.test", year: batchLabel, mobile: "9876500001", password })) await page.locator(`[name="${name}"]`).fill(value);
   await page.locator("[name=department]").selectOption("BSC CS");
   await page.locator("button[type=submit]").click();
   await expect(page).toHaveURL(/student-dashboard.html/);
@@ -67,11 +71,11 @@ test("student registration, teacher approval, graduation and alumni account life
   await page.evaluate(async () => (await import("/js/firebase-service.js")).logout());
 
   await page.goto("/teacher-register.html");
-  for (const [name, value] of Object.entries({ name: "TEST TEACHER", email: "teacher@college.test", teachingBatch: "2023-2026", mobile: "9876500002", password })) await page.locator(`[name="${name}"]`).fill(value);
+  for (const [name, value] of Object.entries({ name: "TEST TEACHER", email: "teacher@college.test", teachingBatch: batchLabel, mobile: "9876500002", password })) await page.locator(`[name="${name}"]`).fill(value);
   await page.locator("[name=department]").selectOption("BSC CS");
   await page.locator("button[type=submit]").click();
   await expect(page.getByRole("alert")).toContainText("not approved");
-  await env.withSecurityRulesDisabled(async (ctx) => setDoc(doc(ctx.firestore(), "approvedTeachers/teacher@college.test"), { enabled: true, departmentKey: "BSCCS", teachingBatch: "2023-2026" }));
+  await env.withSecurityRulesDisabled(async (ctx) => setDoc(doc(ctx.firestore(), "approvedTeachers/teacher@college.test"), { enabled: true, departmentKey: "BSCCS", teachingBatch: batchLabel }));
   await page.locator("button[type=submit]").click();
   await expect(page.getByRole("status")).toContainText("Teacher account created");
   await login(page, "teacher", "teacher@college.test");
@@ -90,10 +94,9 @@ test("student registration, teacher approval, graduation and alumni account life
   await navigate(page, "batches");
   await page.locator("#createBatchForm button").click();
   await expect(page.locator("#currentBatchGrid")).toContainText("Computer").catch(async () => expect(page.locator("#currentBatchGrid")).toContainText("BSC CS"));
-  await page.locator("#assignmentBatch").selectOption("BSCCS_2023-2026");
-  await expect(page.locator("#assignmentStudent option")).toHaveCount(2);
-  await page.locator("#assignmentStudent").selectOption(studentUid);
-  await page.locator("#assignBatchForm button").click();
+  await service(page, "assignStudentToBatch", studentUid, `BSCCS_${batchLabel}`);
+  await page.reload();
+  await expect(page.locator("#studentCount")).toHaveText("1");
   await expect(page.locator("#currentBatchGrid")).toContainText("Students: 1");
 
   // Add enough matching students to exercise multiple rule-budget-sized conversion groups.
@@ -126,12 +129,12 @@ test("student registration, teacher approval, graduation and alumni account life
   await expect(page.locator("#dashboardDocumentCount")).toHaveText("3");
   await navigate(page, "career");
   await page.locator("#careerStatus").selectOption("employed");
-  for (const [name, value] of Object.entries({ company: "Example Company", jobTitle: "Software Engineer", employmentLocation: "Coimbatore", joiningYear: "2026" })) await page.locator(`[name=${name}]`).fill(value);
+  for (const [name, value] of Object.entries({ company: "Example Company", jobTitle: "Software Engineer", employmentLocation: "Coimbatore", joiningYear: String(new Date().getUTCFullYear()) })) await page.locator(`[name=${name}]`).fill(value);
   await page.locator("#careerForm button").click();
   await expect(page.getByRole("status")).toContainText("Career profile updated");
   await navigate(page, "achievements");
   await page.locator("#achievementTitle").fill("Cloud Certification");
-  await page.locator("#achievementYear").fill("2026");
+  await page.locator("#achievementYear").fill(String(new Date().getUTCFullYear()));
   await page.locator("#achievementForm button").click();
   await expect(page.locator("#achievementList")).toContainText("Cloud Certification");
   await navigate(page, "documents");

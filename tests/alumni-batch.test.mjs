@@ -37,12 +37,13 @@ test("batch conversion is atomic, audited, and does not mutate document ownershi
 });
 
 test("Firestore rules enforce assigned-batch role conversion and deny open access", async () => {
-  const rules = await read("firebase/firestore.rules");
+  const [rules, service] = await Promise.all([read("firebase/firestore.rules"), read("js/firebase-service.js")]);
   assert.match(rules, /function teacherAssignedToBatch/);
   assert.match(rules, /validTeacherAlumniConversion/);
   assert.match(rules, /resource\.data\.role == "student"/);
   assert.match(rules, /request\.resource\.data\.role == "alumni"/);
-  assert.match(rules, /timestamp\.date\(graduationYear, 1, 1\)/);
+  assert.match(rules, /timestamp\.date\(graduationYear, 6, 1\)/);
+  assert.match(service, /new Date\(Date\.UTC\(batch\.graduationYear, 5, 1\)\)/);
   assert.match(rules, /allow delete: if false;/);
   assert.doesNotMatch(rules, /allow\s+(?:read|write|create|update|delete)(?:\s*,\s*\w+)*:\s*if\s+true/);
 });
@@ -106,21 +107,15 @@ test("teacher and Alumni pages expose required workflow sections", async () => {
   }
 });
 
-test("student graduation automatically routes an eligible student to Alumni", async () => {
-  const [teacherDashboard, teacherScript, auth, service, rules] = await Promise.all([
-    read("teacher-dashboard.html"),
-    read("js/teacher.js"),
-    read("js/auth.js"),
-    read("js/firebase-service.js"),
-    read("firebase/firestore.rules")
+test("automatic student-to-alumni conversion path is removed", async () => {
+  const [auth, alumni, service, rules] = await Promise.all([
+    read("js/auth.js"), read("js/alumni.js"), read("js/firebase-service.js"), read("firebase/firestore.rules")
   ]);
-  assert.doesNotMatch(teacherDashboard, /id="assignBatchForm"/);
-  assert.doesNotMatch(teacherScript, /assignBatchForm/);
-  assert.match(service, /export async function autoConvertEligibleStudent/);
-  assert.match(auth, /autoConvertEligibleStudent/);
-  assert.match(auth, /converted=automatic/);
-  assert.match(rules, /function validStudentAutomaticAlumniConversion/);
-  assert.match(rules, /alumniConversions\/auto_\$\(uid\)/);
+  assert.doesNotMatch(auth, /autoConvertEligibleStudent|converted=automatic/);
+  assert.doesNotMatch(alumni, /converted=automatic|automatically converted to Alumni/);
+  assert.doesNotMatch(service, /autoConvertEligibleStudent|auto_\$\{|auto_\$\(/);
+  assert.doesNotMatch(rules, /validStudentAutomaticAlumniConversion|auto_\$\(|currentProfile\(\)\.role == "student"/);
+  assert.match(rules, /validTeacherAlumniConversion\(uid\)/);
 });
 
 test("admins can read academic documents but never private student documents", async () => {

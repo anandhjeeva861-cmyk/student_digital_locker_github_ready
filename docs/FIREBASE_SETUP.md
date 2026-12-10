@@ -119,7 +119,7 @@ Department values are shared from `js/options.js`. New registrations must enter 
 
 ## Batch and Alumni Security
 
-Deploy the rules and indexes before using Batch Management. Teachers can read and manage only batches whose `assignedTeacherUid` is their Firebase UID. Existing students are assigned manually and only when department and academic-year range exactly match the batch. Graduation is allowed only after January 1 of the stored graduation year and changes the existing profile role; it does not modify Firebase Authentication or document ownership.
+Deploy the rules and indexes before using Batch Management. Teachers can read and manage only batches whose `assignedTeacherUid` is their Firebase UID. Existing students are assigned manually and only when department and academic-year range exactly match the batch. Teacher graduation is allowed only from June 1 of the stored graduation year and changes the existing profile role; it does not modify Firebase Authentication or document ownership.
 
 Bulk graduation is an atomic client write capped at 200 students. Rules verify the assigned teacher, active status, graduation date, allowed profile field diff, and required audit write, but Firestore rules cannot prove that a client-supplied batch includes every profile returned by a separate cohort query. For larger cohorts, multi-teacher authorization, approval chains, or institutionally authoritative completeness, implement a callable Cloud Function/Admin SDK transaction and deny direct client role conversion after that backend is deployed.
 
